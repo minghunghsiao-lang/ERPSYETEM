@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>聚食釜｜專業行動叫貨系統 v7</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #fbfaf7; color: #334155; -webkit-tap-highlight-color: transparent; }
+        .primary-orange { background-color: #d97706; }
+        .text-primary-orange { color: #d97706; }
+        .secondary-green { background-color: #115e59; }
+        .text-secondary-green { color: #115e59; }
+        
+        /* 廠商橫向拉霸 */
+        .vendor-nav-container::-webkit-scrollbar { height: 8px; }
+        .vendor-nav-container::-webkit-scrollbar-track { background: #e5e7eb; border-radius: 10px; }
+        .vendor-nav-container::-webkit-scrollbar-thumb { background: #d97706; border-radius: 10px; border: 2px solid #e5e7eb; }
+
+        @media (min-width: 768px) {
+            .vendor-nav-container { height: calc(100vh - 64px); overflow-y: auto; overflow-x: hidden; }
+            .vendor-nav-container::-webkit-scrollbar { width: 6px; }
+        }
+
+        .active-vendor { background-color: #115e59 !important; color: white !important; border-bottom: 4px solid #d97706; }
+        @media (min-width: 768px) { .active-vendor { border-bottom: none; border-left: 6px solid #d97706; } }
+
+        .product-card.selected { border: 2px solid #d97706; background-color: #fffbeb; }
+        .btn-qty { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+        .btn-qty:active { transform: scale(0.9); background-color: #e5e7eb; }
+
+        input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.6; }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-[100] secondary-green text-white px-4 py-3 shadow-md flex justify-between items-center">
+        <div class="flex items-center gap-2">
+            <i data-lucide="chef-hat" class="w-6 h-6 text-orange-400"></i>
+            <h1 class="text-lg font-bold tracking-tight">聚食釜 <span class="font-light text-xs opacity-70">行動叫貨</span></h1>
+        </div>
+        <button onclick="clearAllData()" class="text-[10px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded flex items-center gap-1 transition">
+            <i data-lucide="refresh-ccw" class="w-3 h-3"></i> 重設
+        </button>
+    </header>
+
+    <!-- Global Order Date (訂貨日) -->
+    <div class="bg-white border-b border-gray-200 px-4 py-2 sticky top-[52px] z-[95] shadow-sm flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="bg-orange-100 p-2 rounded-xl">
+                <i data-lucide="file-signature" class="w-4 h-4 text-primary-orange"></i>
+            </div>
+            <div class="flex flex-col">
+                <label class="text-[10px] font-bold text-gray-400 uppercase leading-none mb-1">今日訂貨日</label>
+                <input type="date" id="order-date-picker" onchange="updateOrderDate()" 
+                       class="font-bold text-sm text-secondary-green border-none p-0 bg-transparent focus:ring-0">
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-[1600px] mx-auto flex flex-col md:flex-row">
+        
+        <!-- Vendor Navigation -->
+        <nav class="vendor-nav-container sticky top-[105px] z-[90] bg-white border-b border-gray-200 md:w-64 md:h-[calc(100vh-105px)] md:sticky overflow-x-auto">
+            <div id="vendor-list" class="flex md:flex-col whitespace-nowrap">
+                <!-- 由 JS 渲染 25 家廠商 -->
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 p-4 md:p-8 mb-32">
+            
+            <!-- Vendor Header & Delivery Date (到貨日) -->
+            <div id="vendor-info-section" class="bg-white rounded-3xl p-5 mb-6 border border-gray-100 shadow-sm">
+                <div id="current-vendor-header"></div>
+                <div class="mt-4 pt-4 border-t border-gray-50 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-green-100 p-2 rounded-xl">
+                            <i data-lucide="truck" class="w-5 h-5 text-secondary-green"></i>
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-[10px] font-bold text-gray-400 uppercase leading-none mb-1">指定到貨日</label>
+                            <input type="date" id="arrival-date-picker" onchange="updateArrivalDate()" 
+                                   class="font-bold text-base text-secondary-green border-none p-0 bg-transparent focus:ring-0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 商品清單 -->
+            <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4"></div>
+
+            <!-- 手動填寫區 -->
+            <section class="mt-10 pt-8 border-t-2 border-dashed border-gray-200">
+                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-secondary-green flex items-center gap-2">
+                            <i data-lucide="edit-3" class="w-5 h-5"></i> 手動自行填寫
+                        </h3>
+                        <p class="text-xs text-gray-400 mt-1">若上方找不到商品，請在此新增品名、數量與單位</p>
+                    </div>
+                    <button onclick="addManualRow()" class="primary-orange text-white px-6 py-4 rounded-2xl font-bold shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i> 新增項目
+                    </button>
+                </div>
+                <div id="manual-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+            </section>
+        </main>
+
+        <!-- Desktop Summary (XL) -->
+        <aside class="hidden xl:block w-80 bg-white border-l border-gray-200 p-4 sticky top-[105px] h-[calc(100vh-105px)] overflow-y-auto">
+            <h3 class="font-bold text-secondary-green flex items-center gap-2 border-b pb-2 mb-4">
+                <i data-lucide="shopping-basket"></i> 今日彙整預覽
+            </h3>
+            <div id="summary-content" class="space-y-4 text-sm"></div>
+        </aside>
+    </div>
+
+    <!-- Bottom Toolbar -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-4 py-4 shadow-[0_-10px_25px_rgba(0,0,0,0.05)] z-[100]">
+        <div class="max-w-xl mx-auto flex items-center justify-between gap-4">
+            <div class="flex flex-col">
+                <span class="text-[10px] text-gray-400 font-bold tracking-widest leading-none mb-1">已選總計</span>
+                <span class="text-2xl font-black text-primary-orange leading-none"><span id="total-items-count">0</span> <small class="text-xs font-normal text-gray-500">項</small></span>
+            </div>
+            <button onclick="toggleSummaryModal()" class="flex-1 secondary-green text-white py-4 rounded-2xl font-bold shadow-xl flex items-center justify-center gap-2 active:scale-95 transition text-lg">
+                <i data-lucide="send" class="w-5 h-5"></i> 生成 LINE 叫貨單
+            </button>
+        </div>
+    </div>
+
+    <!-- Summary Modal -->
+    <div id="summary-modal" class="fixed inset-0 bg-black/60 z-[200] hidden flex items-end sm:items-center justify-center backdrop-blur-sm transition-all">
+        <div class="bg-white w-full max-w-2xl h-[90vh] sm:h-auto sm:max-h-[85vh] rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col overflow-hidden">
+            <div class="h-1.5 w-12 bg-gray-300 rounded-full mx-auto mt-3 sm:hidden"></div>
+            <div class="p-6 border-b flex justify-between items-center bg-white">
+                <div>
+                    <h3 class="text-xl font-bold text-secondary-green">叫貨文字彙整</h3>
+                    <p class="text-xs text-gray-400">已包含各廠商專屬「到貨日期」</p>
+                </div>
+                <button onclick="toggleSummaryModal()" class="bg-gray-100 p-2 rounded-full text-gray-500"><i data-lucide="x"></i></button>
+            </div>
+            <div id="modal-body" class="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 bg-gray-50"></div>
+        </div>
+    </div>
+
+    <script>
+        // 核心資料: 25 家廠商
+        const vendorData = [
+            { id: 1, name: "HI-Q", products: ["海紅鯛魚片(120–170g)", "生食級龍虎斑大排(300–350g)"] },
+            { id: 2, name: "尚誠國際", products: ["北海道日本干貝(M)", "南美白蝦80/100", "南非鮑魚", "印度白蝦原料仁41/50", "吋蛤俐", "泰國白蝦21/25", "活水姑娘(400/500)", "活水姑娘(500/600)", "活黃金蟹(600/800)", "澎湖單凍透抽", "片凍印尼透抽", "馬來帶頭草蝦8P", "沙公(1.5斤/隻)"] },
+            { id: 3, name: "南方澳", products: ["鬼頭刀原味魚丸"] },
+            { id: 4, name: "南門魚丸", products: ["手工蛋餃"] },
+            { id: 5, name: "盧記", products: ["扁食燕", "手工魚冊", "排骨酥", "旗魚黑輪", "盧記牛肉丸"] },
+            { id: 6, name: "信利貿易", products: ["一口天", "三角野菜豆腐", "北海翅", "明太子起司球", "炸干貝", "日本福袋", "紅蟹腿肉", "蔥燒章魚", "麻糬卷", "龍蝦沙拉丸"] },
+            { id: 7, name: "南海食品", products: ["南海螺肉罐頭"] },
+            { id: 8, name: "品興行", products: ["花枝蝦漿"] },
+            { id: 9, name: "聚食釜 (自製)", products: ["五味醬", "涼拌鹹水雞", "腐乳醬", "自製桔醬", "自製辣油", "芥末雞翅", "蝦漿", "透抽半成品", "醉松阪豬", "魷魚螺肉蒜湯", "麵醬油", "麻辣蝦球醬", "麻辣醬", "胡椒豬肚湯", "雞高湯"] },
+            { id: 10, name: "魏姐", products: ["桂圓紫米粥"] },
+            { id: 11, name: "滋賀一世", products: ["A4肋眼牛(原肉)", "A4肋眼牛(片)"] },
+            { id: 12, name: "十八養殖場", products: ["南投紅玉去骨雞腿"] },
+            { id: 13, name: "品鮮璞食", products: ["松坂肉", "究好大里肌", "究好豬五花", "究好豬梅花"] },
+            { id: 14, name: "源鮮智慧農場", products: ["圓葉芝麻葉", "綠火焰"] },
+            { id: 15, name: "綦盛號", products: ["中香菇", "九層塔", "乾白木耳", "乾辣椒", "二節翅", "二荊條辣椒", "南瓜", "去骨仿土雞腿", "台灣紅蔥頭", "大蒜仁", "大蒜苗", "大蔥", "大黃瓜", "小黃瓜", "山東白菜", "巴西里", "朝天椒", "檸檬原汁", "牛油", "牛番茄", "水果玉米", "生豬皮", "生豬肚", "白蘿蔔", "米血糕", "粉蔥", "紅甜椒", "紅辣椒", "紫洋蔥", "綠檸檬", "綠節瓜", "老薑", "聖女番茄", "芋頭", "芹菜", "荷蘭豆", "蒜泥", "蘭花", "豬板油", "豬腩排", "豬龍骨", "進口洋蔥", "雞胸骨", "雞腳白", "食用花", "香菜", "高麗菜", "鴻喜菇", "麻竹筍", "台灣開陽", "雞蛋豆腐", "玉米粒"] },
+            { id: 16, name: "南僑食品", products: ["讚岐烏龍麵"] },
+            { id: 17, name: "佳信", products: ["蛤俐上湯", "雞汁"] },
+            { id: 18, name: "量茂(I)", products: ["飛馬牌白胡椒粒"] },
+            { id: 19, name: "福慧根湯(I)", products: ["藥膳湯包"] },
+            { id: 20, name: "韓濟名味品", products: ["大洲香油", "梅子濃縮液", "韓國柚子醬", "韓國細辣椒粉", "韓國蘋果醋", "韓國辛辣粉"] },
+            { id: 21, name: "丸庄", products: ["丸庄豆腐乳"] },
+            { id: 22, name: "茂元行", products: ["丁香", "乾豆豉", "花椒油", "青花椒油", "八角", "肉桂", "金勾蝦", "魷魚絲", "花椒粒", "小茴香", "山奈", "川芎", "芥末椒鹽", "月桂葉", "枸杞", "桂花", "燈籠椒", "甘草", "當歸", "紅棗", "陳皮", "黃耆"] },
+            { id: 23, name: "鴻菖／國豐", products: ["QP沙拉醬", "梅子粉", "二砂糖", "話梅", "番茄醬", "精鹽", "黑胡椒鹽", "味精", "豆瓣醬", "腰果", "沙拉油", "太白粉", "奶精粉", "烏醋", "白醋", "昆布鹽", "米酒", "味醂", "是拉差", "蠔油", "柴魚精", "桂冠沙拉", "洗衣粉", "海苔絲", "紅露酒", "紹興酒", "桔醬", "白芝麻", "辣椒粉", "冰糖", "砂糖", "耐炸油", "白胡椒粉", "蜂蜜", "黑糖蜜", "醬油", "油膏", "老抽", "鮮味炒手", "脆酥粉"] },
+            { id: 24, name: "米屋智農", products: ["大橋好米藍版"] },
+            { id: 25, name: "寶強塑膠", products: ["10斤袋", "3斤袋", "5斤袋", "1斤袋", "保鮮膜", "手套", "擦手紙", "沙拉脫", "漂白水", "垃圾袋", "除油靈", "菜瓜布"] }
+        ];
+
+        let selections = JSON.parse(localStorage.getItem('jushifu_v7_data')) || {};
+        let manualInputs = JSON.parse(localStorage.getItem('jushifu_v7_manual')) || {};
+        let vendorArrivalDates = JSON.parse(localStorage.getItem('jushifu_v7_arrival')) || {};
+        let orderDate = localStorage.getItem('jushifu_v7_orderDate') || new Date().toISOString().split('T')[0];
+        let currentVendorId = 1;
+
+        function init() {
+            document.getElementById('order-date-picker').value = orderDate;
+            renderVendors();
+            switchVendor(1);
+            updateSummary();
+            lucide.createIcons();
+        }
+
+        // --- 日期控制 ---
+        function updateOrderDate() {
+            orderDate = document.getElementById('order-date-picker').value;
+            localStorage.setItem('jushifu_v7_orderDate', orderDate);
+            updateSummary();
+        }
+
+        function updateArrivalDate() {
+            const vName = vendorData.find(v => v.id === currentVendorId).name;
+            vendorArrivalDates[vName] = document.getElementById('arrival-date-picker').value;
+            localStorage.setItem('jushifu_v7_arrival', JSON.stringify(vendorArrivalDates));
+            updateSummary();
+        }
+
+        function getTomorrow() {
+            const d = new Date();
+            d.setDate(d.getDate() + 1);
+            return d.toISOString().split('T')[0];
+        }
+
+        // --- 介面渲染 ---
+        function renderVendors() {
+            const container = document.getElementById('vendor-list');
+            container.innerHTML = vendorData.map(v => `
+                <div onclick="switchVendor(${v.id})" id="v-tab-${v.id}" 
+                     class="px-5 py-4 cursor-pointer text-sm font-bold border-b-4 border-transparent flex items-center justify-center gap-2 md:border-b-0 md:border-l-4 md:justify-start transition-all">
+                    ${v.name}
+                    <span id="v-count-${v.id}" class="text-[10px] bg-red-500 text-white w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
+                </div>
+            `).join('');
+            updateVendorBadges();
+        }
+
+        function switchVendor(id) {
+            currentVendorId = id;
+            const vendor = vendorData.find(v => v.id === id);
+            
+            // UI 切換
+            document.querySelectorAll('#vendor-list > div').forEach(el => el.classList.remove('active-vendor'));
+            const activeTab = document.getElementById(`v-tab-${id}`);
+            activeTab.classList.add('active-vendor');
+            activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+
+            // 標題與到貨日初始化
+            document.getElementById('current-vendor-header').innerHTML = `
+                <h2 class="text-2xl font-black text-gray-800">${vendor.name}</h2>
+                <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">Vendor Order List</p>
+            `;
+
+            // 設定該廠商的到貨日（沒設定過就預設明天）
+            if (!vendorArrivalDates[vendor.name]) {
+                vendorArrivalDates[vendor.name] = getTomorrow();
+            }
+            document.getElementById('arrival-date-picker').value = vendorArrivalDates[vendor.name];
+
+            renderProducts(vendor);
+            renderManualRows(vendor.name);
+        }
+
+        function renderProducts(vendor) {
+            const container = document.getElementById('product-grid');
+            container.innerHTML = vendor.products.map(p => {
+                const data = selections[vendor.name]?.[p] || { qty: 0 };
+                return `
+                    <div class="product-card bg-white p-3 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between transition-all ${data.qty > 0 ? 'selected ring-2 ring-orange-500/10' : ''}">
+                        <span class="font-bold text-gray-700 text-sm flex-1 mr-2">${p}</span>
+                        <div class="flex items-center bg-gray-100 rounded-xl overflow-hidden shadow-inner">
+                            <button onclick="adjustQty('${vendor.name}', '${p}', -1)" class="btn-qty text-gray-500 font-bold">-</button>
+                            <input type="number" value="${data.qty}" min="0" onchange="setQty('${vendor.name}', '${p}', this.value)"
+                                class="w-8 text-center font-black bg-transparent border-none focus:ring-0 text-sm">
+                            <button onclick="adjustQty('${vendor.name}', '${p}', 1)" class="btn-qty secondary-green text-white font-bold">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function renderManualRows(vName) {
+            const container = document.getElementById('manual-grid');
+            if (!manualInputs[vName]) manualInputs[vName] = [];
+            container.innerHTML = manualInputs[vName].map(row => `
+                <div class="bg-white p-4 rounded-2xl border-2 border-dashed border-gray-200 relative shadow-sm">
+                    <button onclick="removeManualRow('${vName}', ${row.id})" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1.5 shadow-lg active:scale-90 transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                    <div class="space-y-3">
+                        <input type="text" placeholder="自填品名" value="${row.name}" 
+                            oninput="updateManualData('${vName}', ${row.id}, 'name', this.value)"
+                            class="w-full bg-gray-50 rounded-xl px-4 py-2 text-sm font-bold border-none focus:ring-2 focus:ring-orange-500">
+                        <div class="flex gap-2">
+                            <div class="flex-[2] flex items-center bg-gray-100 rounded-xl overflow-hidden">
+                                <button onclick="adjustManualQty('${vName}', ${row.id}, -1)" class="btn-qty text-gray-500">-</button>
+                                <input type="number" value="${row.qty}" oninput="updateManualData('${vName}', ${row.id}, 'qty', this.value)"
+                                    class="w-full text-center bg-transparent border-none focus:ring-0 font-black">
+                                <button onclick="adjustManualQty('${vName}', ${row.id}, 1)" class="btn-qty primary-orange text-white">+</button>
+                            </div>
+                            <input type="text" placeholder="單位" value="${row.unit || ''}" 
+                                oninput="updateManualData('${vName}', ${row.id}, 'unit', this.value)"
+                                class="flex-1 bg-gray-50 rounded-xl px-2 text-center text-sm font-bold border-none focus:ring-2 focus:ring-orange-500">
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // --- 資料處理 ---
+        function addManualRow() {
+            const vName = vendorData.find(v => v.id === currentVendorId).name;
+            if (!manualInputs[vName]) manualInputs[vName] = [];
+            manualInputs[vName].push({ id: Date.now(), name: '', qty: 0, unit: '' });
+            renderManualRows(vName);
+            save();
+        }
+
+        function removeManualRow(vName, id) {
+            manualInputs[vName] = manualInputs[vName].filter(r => r.id !== id);
+            syncManualToSelections(vName);
+            renderManualRows(vName);
+            afterUpdate();
+        }
+
+        function updateManualData(vName, id, field, value) {
+            const row = manualInputs[vName].find(r => r.id === id);
+            row[field] = (field === 'qty') ? (parseInt(value) || 0) : value;
+            syncManualToSelections(vName);
+            afterUpdate();
+        }
+
+        function adjustManualQty(vName, id, delta) {
+            const row = manualInputs[vName].find(r => r.id === id);
+            row.qty = Math.max(0, (row.qty || 0) + delta);
+            syncManualToSelections(vName);
+            renderManualRows(vName);
+            afterUpdate();
+        }
+
+        function syncManualToSelections(vName) {
+            const baseProducts = vendorData.find(v => v.name === vName).products;
+            const newSelections = {};
+            baseProducts.forEach(p => { if (selections[vName]?.[p]) newSelections[p] = selections[vName][p]; });
+            manualInputs[vName].forEach(row => {
+                if (row.name.trim() !== '' && row.qty > 0) {
+                    newSelections[row.name.trim()] = { qty: row.qty, unit: row.unit || '' };
+                }
+            });
+            if (Object.keys(newSelections).length > 0) selections[vName] = newSelections;
+            else delete selections[vName];
+        }
+
+        function adjustQty(vName, pName, delta) {
+            if (!selections[vName]) selections[vName] = {};
+            let current = selections[vName][pName]?.qty || 0;
+            let next = Math.max(0, current + delta);
+            if (next === 0) delete selections[vName][pName];
+            else selections[vName][pName] = { qty: next };
+            if (Object.keys(selections[vName]).length === 0) delete selections[vName];
+            afterUpdate();
+            renderProducts(vendorData.find(v => v.name === vName));
+        }
+
+        function setQty(vName, pName, val) {
+            let next = parseInt(val) || 0;
+            if (!selections[vName]) selections[vName] = {};
+            if (next <= 0) delete selections[vName][pName];
+            else selections[vName][pName] = { qty: next };
+            afterUpdate();
+        }
+
+        function save() {
+            localStorage.setItem('jushifu_v7_data', JSON.stringify(selections));
+            localStorage.setItem('jushifu_v7_manual', JSON.stringify(manualInputs));
+            localStorage.setItem('jushifu_v7_arrival', JSON.stringify(vendorArrivalDates));
+        }
+
+        function afterUpdate() {
+            save();
+            updateSummary();
+            updateVendorBadges();
+        }
+
+        function updateVendorBadges() {
+            vendorData.forEach(v => {
+                const badge = document.getElementById(`v-count-${v.id}`);
+                const count = selections[v.name] ? Object.keys(selections[v.name]).length : 0;
+                if (count > 0) { badge.innerText = count; badge.classList.remove('hidden'); }
+                else badge.classList.add('hidden');
+            });
+        }
+
+        function updateSummary() {
+            const summaryDiv = document.getElementById('summary-content');
+            let total = 0;
+            let html = "";
+            for (const [vendor, items] of Object.entries(selections)) {
+                const arrival = vendorArrivalDates[vendor] || '未定';
+                html += `
+                    <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-sm">
+                        <div class="flex justify-between items-center border-b pb-2 mb-2">
+                            <p class="font-black text-secondary-green text-xs uppercase">${vendor}</p>
+                            <p class="text-[9px] bg-green-500 text-white px-2 py-0.5 rounded">到貨：${arrival.replace(/-/g, '/')}</p>
+                        </div>
+                        <ul class="space-y-1.5 text-xs">`;
+                for (const [name, data] of Object.entries(items)) {
+                    html += `<li class="flex justify-between items-center"><span>${name}</span> <span class="font-black text-orange-600">x${data.qty} ${data.unit || ''}</span></li>`;
+                    total++;
+                }
+                html += `</ul></div>`;
+            }
+            summaryDiv.innerHTML = html || `<div class="text-center py-10 text-gray-300 font-bold tracking-widest">目前無品項</div>`;
+            document.getElementById('total-items-count').innerText = total;
+        }
+
+        function toggleSummaryModal() {
+            const modal = document.getElementById('summary-modal');
+            const body = document.getElementById('modal-body');
+            const fmtOrderDate = orderDate.replace(/-/g, '/');
+
+            if (modal.classList.contains('hidden')) {
+                let html = "";
+                const list = Object.entries(selections);
+                if (list.length === 0) {
+                    html = `<div class="text-center py-20 font-bold text-gray-400">請先點選欲叫貨之品項</div>`;
+                } else {
+                    list.forEach(([vName, items]) => {
+                        const fmtArrivalDate = (vendorArrivalDates[vName] || '').replace(/-/g, '/');
+                        let textContent = `【訂貨日期：${fmtOrderDate}】\n【到貨日期：${fmtArrivalDate}】\n【聚食釜 - ${vName} 叫貨單】\n`;
+                        for (const [p, data] of Object.entries(items)) {
+                            textContent += `* ${p} x ${data.qty} ${data.unit || ''}\n`;
+                        }
+                        html += `
+                            <div class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h4 class="font-black text-secondary-green">${vName}</h4>
+                                    <button onclick="copyToClipboard('${textContent.replace(/\n/g, '\\n')}', this)" 
+                                            class="bg-orange-500 text-white px-5 py-2.5 rounded-2xl text-xs font-black shadow-lg flex items-center gap-2 active:scale-95 transition">
+                                        <i data-lucide="copy" class="w-4 h-4"></i> 複製文字
+                                    </button>
+                                </div>
+                                <pre class="bg-gray-50 p-4 rounded-2xl text-[13px] whitespace-pre-wrap font-sans text-gray-600 border border-gray-200 leading-relaxed">${textContent}</pre>
+                            </div>
+                        `;
+                    });
+                }
+                body.innerHTML = html;
+                modal.classList.remove('hidden');
+                lucide.createIcons();
+            } else modal.classList.add('hidden');
+        }
+
+        async function copyToClipboard(text, btn) {
+            try {
+                await navigator.clipboard.writeText(text.replace(/\\n/g, '\n'));
+                const original = btn.innerHTML;
+                btn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> 已複製`;
+                btn.classList.replace('bg-orange-500', 'bg-green-600');
+                setTimeout(() => { btn.innerHTML = original; btn.classList.replace('bg-green-600', 'bg-orange-500'); lucide.createIcons(); }, 1500);
+                lucide.createIcons();
+            } catch (err) { alert('複製失敗'); }
+        }
+
+        function clearAllData() {
+            if (confirm("確定要重設所有數據嗎？(包含已選品項、自填內容與到貨日)")) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
